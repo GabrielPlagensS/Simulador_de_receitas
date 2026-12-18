@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     };
 
     const userId = text("userId");
-    const title = text("title");
+    const title = text("title").trim();
 
     if (!userId) {
       return Response.json({ message: "Não autorizado" }, { status: 401 });
@@ -25,6 +25,16 @@ export async function POST(request: Request) {
 
     if (!title) {
       return Response.json({ message: "Título é obrigatório" }, { status: 400 });
+    }
+
+    const hours = Number(text("hours"));
+    const lessons = Number(text("lessons"));
+    const price = Number(text("price").replace(",", "."));
+    if (![hours, lessons].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)) {
+      return Response.json({ message: "Horas e aulas devem ser números inteiros não negativos." }, { status: 400 });
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      return Response.json({ message: "Informe um preço válido, como 49,90." }, { status: 400 });
     }
 
     const users = await sql`SELECT id FROM "User" WHERE id = ${userId} LIMIT 1`;
@@ -51,11 +61,19 @@ export async function POST(request: Request) {
         );
       }
 
-      const blob = await put(`courses/${file.name}`, file, {
-        access: "public",
-        addRandomSuffix: true,
-      });
-      imageUrl = blob.url;
+      try {
+        const blob = await put(`courses/${file.name}`, file, {
+          access: "public",
+          addRandomSuffix: true,
+        });
+        imageUrl = blob.url;
+      } catch (error) {
+        console.error("Erro no upload da capa:", error);
+        return Response.json(
+          { message: "Falha ao enviar a imagem. Remova a capa para salvar sem imagem ou tente novamente." },
+          { status: 502 },
+        );
+      }
     }
 
     const createdAtRaw = text("createdAt");
@@ -74,10 +92,10 @@ export async function POST(request: Request) {
         (id, title, hours, lessons, level, "createdAt", profissao,
          image, description, price, language, "userId")
       VALUES
-        (${id}, ${title}, ${Number(text("hours")) || 0},
-         ${Number(text("lessons")) || 0}, ${text("level")},
+        (${id}, ${title}, ${hours},
+         ${lessons}, ${text("level")},
          ${createdAt.toISOString()}::timestamp, ${text("profissao")},
-         ${imageUrl}, ${text("description")}, ${Number(text("price")) || 0},
+         ${imageUrl}, ${text("description")}, ${price},
          ${text("language")}, ${userId})
       RETURNING id, title, hours, lessons, level,
                 "createdAt" AT TIME ZONE 'UTC' AS "createdAt",

@@ -26,26 +26,18 @@ function Home() {
     navigate("/login");
   }
 
-  useEffect(() => {
-    const user = JSON.parse(localStorage.getItem("user") || "null");
-
-    if (!user) return;
-
-    fetch(`/api/courses?userId=${user.id}`)
-      .then((res) => res.json())
-      .then((data) => setCourses(data))
-      .catch((err) => console.log(err));
-  }, []);
-
   async function fetchCourses() {
     const user = JSON.parse(localStorage.getItem("user") || "null");
-
-    if (!user) return;
-
-    const res = await fetch(`/api/courses?userId=${user.id}`);
-
-    const data = await res.json();
-    setCourses(data);
+    if (!user?.id) return;
+    try {
+      const res = await fetch("/api/courses?userId=" + encodeURIComponent(user.id));
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data)) throw new Error(data?.message);
+      setCourses(data);
+    } catch (error) {
+      console.error(error);
+      alert("Não foi possível atualizar a lista de cursos.");
+    }
   }
   useEffect(() => {
     fetchCourses();
@@ -78,6 +70,7 @@ function Home() {
       </div>
 
       <CreateCourseModal
+        key={String(open)}
         isOpen={open}
         onClose={() => setOpen(false)}
         onSuccess={fetchCourses}

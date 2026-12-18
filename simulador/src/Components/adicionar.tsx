@@ -18,7 +18,7 @@ export default function CreateCourseModal({
     hours: "",
     lessons: "",
     level: "",
-    date: "",
+    createdAt: "",
     profissao: "",
     description: "",
     price: "",
@@ -29,16 +29,13 @@ export default function CreateCourseModal({
   const [file, setFile] = useState<File | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [saving, setSaving] = useState(false);
+
   if (!isOpen) return null;
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
 
-  if (!user || !user.id) {
-    alert("Erro de autenticação");
-    return;
-  }
-
-  if (!user) {
+  if (!user?.id) {
     return (
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
         <div className="bg-white p-6 rounded">
@@ -49,7 +46,7 @@ export default function CreateCourseModal({
     );
   }
 
-  function handleChange(e: any) {
+  function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
@@ -66,40 +63,43 @@ export default function CreateCourseModal({
   }
 
   async function handleSubmit() {
-    if (!file) {
-      alert("Selecione uma imagem");
-      return;
+    if (saving) return;
+    if (!form.title.trim()) return alert("Informe o título do curso.");
+    if (file && (!file.type.startsWith("image/") || file.size > 4194304)) {
+      return alert("Escolha uma imagem de até 4 MB ou remova a capa.");
     }
 
     const formData = new FormData();
-
-    Object.entries(form).forEach(([key, value]) => {
-      formData.append(key, value);
-    });
-
+    Object.entries(form).forEach(([key, value]) => formData.append(key, value));
     formData.append("userId", user.id);
-    formData.append("image", file);
+    if (file) formData.append("image", file);
 
-    const response = await fetch("/api/course", {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!response.ok) {
-      alert("Erro ao criar curso");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/course", { method: "POST", body: formData });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.id) {
+        alert(data?.message || (response.status === 413
+          ? "A imagem deve ter no máximo 4 MB."
+          : "API de cursos indisponível (HTTP " + response.status + ")."));
+        return;
+      }
+    } catch {
+      alert("Falha de conexão. Verifique a lista antes de tentar novamente.");
       return;
+    } finally {
+      setSaving(false);
     }
 
     alert("Curso criado com sucesso");
-
     onSuccess();
     onClose();
   }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="bg-gray-300 w-[900px] p-6 rounded-md">
-        <div className="flex gap-4 mb-4 items-end">
+      <div className="bg-gray-300 w-full max-w-[900px] max-h-[95dvh] overflow-y-auto [&_input]:max-w-full [&_button]:max-w-full p-6 rounded-md">
+        <div className="flex flex-wrap gap-4 mb-4 items-end">
           <div className="w-50 h-50 bg-white flex items-center justify-center border">
             {preview ? (
               <img src={preview} className="w-full h-full object-cover" />
@@ -109,21 +109,28 @@ export default function CreateCourseModal({
           </div>
 
           <input
-            type="file"
+            type="file" accept="image/*"
             ref={inputRef}
             onChange={handleFile}
             className="hidden"
           />
 
+          {file && (
+            <button onClick={() => {
+              setFile(null);
+              setPreview(null);
+              if (inputRef.current) inputRef.current.value = "";
+            }}>Remover capa</button>
+          )}
           <Button
-            title="Enviar imagem"
+            title="Enviar imagem (opcional)"
             onClick={handleClickImage}
             variant="default"
           />
         </div>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col">
               <label>Título:</label>
               <Input name="title" onChange={handleChange} />
@@ -135,7 +142,7 @@ export default function CreateCourseModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col">
               <label>Horas:</label>
               <Input name="hours" onChange={handleChange} />
@@ -147,7 +154,7 @@ export default function CreateCourseModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col">
               <label>Nível:</label>
               <Input name="level" onChange={handleChange} />
@@ -155,11 +162,11 @@ export default function CreateCourseModal({
 
             <div className="flex flex-col">
               <label>Data:</label>
-              <Input name="date" onChange={handleChange} />
+              <Input type="date" name="createdAt" onChange={handleChange} />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col">
               <label>Preço:</label>
               <Input name="price" onChange={handleChange} />
@@ -182,9 +189,10 @@ export default function CreateCourseModal({
         </div>
 
         <div className="flex justify-end gap-4 mt-6">
-          <Button title="Voltar" onClick={onClose} variant="default" />
+          <Button disabled={saving} title="Voltar" onClick={onClose} variant="default" />
           <Button
-            title="Salvar Curso"
+            disabled={saving}
+            title={saving ? "Salvando..." : "Salvar Curso"}
             onClick={handleSubmit}
             variant="default"
           />
